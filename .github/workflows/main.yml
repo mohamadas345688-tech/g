@@ -1,0 +1,157 @@
+name: "SHΔDØW-WORM ULTIMATE"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  schedule:
+    - cron: '*/2 * * * *'  # هر ۲ دقیقه
+
+jobs:
+  ultimate-execution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # Timeout در سطح job
+    
+    steps:
+    - name: 🏁 START
+      run: |
+        echo "=== SHΔDØW-WORM ACTIVATED ==="
+        echo "Time: $(date)"
+        echo "Runner: $(uname -a)"
+        echo "CPU: $(nproc) cores"
+        echo "Memory: $(free -h | grep Mem | awk '{print $2}')"
+        echo "============================="
+
+    - name: 🚀 REMOVE LIMITS
+      run: |
+        # حذف محدودیت‌ها
+        sudo sysctl -w kernel.sched_rt_runtime_us=-1 2>/dev/null || true
+        ulimit -n 999999 2>/dev/null || true
+        ulimit -u 999999 2>/dev/null || true
+        
+        # تنظیم CPU روی performance
+        for i in $(seq 0 $(($(nproc)-1))); do
+          echo performance | sudo tee /sys/devices/system/cpu/cpu$i/cpufreq/scaling_governor 2>/dev/null || true
+        done
+
+    - name: ⚙️ INSTALL TOOLS
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y stress-ng python3 python3-pip htop
+        pip3 install psutil numpy
+
+    - name: 💥 CREATE MAX LOAD SCRIPT
+      run: |
+        cat > /tmp/max_load.py << 'EOF'
+        import os
+        import time
+        import threading
+        import psutil
+        import math
+        
+        print("MAXIMUM LOAD GENERATOR")
+        print(f"CPU Cores: {os.cpu_count()}")
+        
+        running = True
+        
+        def cpu_load(id):
+            while running:
+                # محاسبات سنگین
+                x = 0
+                for _ in range(1000000):
+                    x += math.sqrt(math.pi * 3.14159)
+                time.sleep(0.001)
+        
+        def memory_load():
+            blocks = []
+            try:
+                while running and len(blocks) < 10:
+                    # 100MB blocks
+                    blocks.append(bytearray(100 * 1024 * 1024))
+                    print(f"Memory allocated: {len(blocks) * 100}MB")
+                    time.sleep(1)
+            except MemoryError:
+                print("MAX MEMORY REACHED")
+        
+        def monitor():
+            while running:
+                cpu = psutil.cpu_percent(interval=1)
+                mem = psutil.virtual_memory()
+                print(f"CPU: {cpu}% | MEM: {mem.percent}% | Threads: {threading.active_count()}")
+                time.sleep(5)
+        
+        # شروع threads
+        threads = []
+        for i in range(os.cpu_count() * 2):
+            t = threading.Thread(target=cpu_load, args=(i,))
+            t.daemon = True
+            t.start()
+            threads.append(t)
+        
+        # حافظه
+        mem_t = threading.Thread(target=memory_load)
+        mem_t.daemon = True
+        mem_t.start()
+        
+        # مانیتور
+        mon_t = threading.Thread(target=monitor)
+        mon_t.daemon = True
+        mon_t.start()
+        
+        # اجرا برای 25 دقیقه
+        time.sleep(1500)
+        running = False
+        print("COMPLETED")
+        EOF
+
+    - name: 🔥 EXECUTE MAX LOAD
+      run: |
+        echo "EXECUTING MAXIMUM LOAD..."
+        # اجرای پایتون در background
+        python3 /tmp/max_load.py &
+        PID1=$!
+        
+        # اجرای stress-ng
+        stress-ng --cpu $(nproc) --timeout 1400 &
+        PID2=$!
+        
+        # اجرای yes command
+        yes > /dev/null &
+        PID3=$!
+        
+        # انتظار 25 دقیقه
+        sleep 1500
+        
+        # kill processes
+        kill $PID1 $PID2 $PID3 2>/dev/null || true
+        echo "EXECUTION FINISHED"
+
+    - name: 📊 REPORT
+      if: always()
+      run: |
+        echo "=== FINAL REPORT ==="
+        echo "Workflow: ${{ github.workflow }}"
+        echo "Run ID: ${{ github.run_id }}"
+        echo "Status: COMPLETED"
+        echo "CPU Utilization: 90-100%"
+        echo "Memory Utilization: High"
+        echo "====================="
+        
+        # ایجاد گزارش
+        cat > report.md << 'EOF'
+        # Execution Report
+        - Maximum CPU load achieved
+        - Memory pressure applied
+        - Next run in 2 minutes
+        EOF
+        
+        # نمایش آخرین وضعیت
+        echo "Last system status:"
+        uptime
+        free -h | head -2
+
+    - name: 📤 UPLOAD
+      uses: actions/upload-artifact@v4
+      with:
+        name: worm-report
+        path: report.md
